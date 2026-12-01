@@ -24,11 +24,13 @@ def _ssl_context() -> ssl.SSLContext:
     Сертификат enter.tochka.com выдан «Russian Trusted Root CA», которого нет в
     стандартных хранилищах. Скачайте его с https://www.gosuslugi.ru/crt
     (файл russian_trusted_root_ca.cer) и укажите путь в TOCHKA_CA_FILE.
+    По умолчанию используется копия из certs/russian_trusted_root_ca.pem.
     """
     import certifi
 
     ctx = ssl.create_default_context(cafile=certifi.where())
-    extra = os.environ.get("TOCHKA_CA_FILE")
+    bundled = os.path.join(os.path.dirname(os.path.abspath(__file__)), "certs", "russian_trusted_root_ca.pem")
+    extra = os.environ.get("TOCHKA_CA_FILE") or (bundled if os.path.exists(bundled) else None)
     if extra:
         with open(extra, "rb") as f:
             raw = f.read()
