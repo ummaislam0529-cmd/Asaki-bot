@@ -1,9 +1,23 @@
 from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, WebAppInfo
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
 
-TOKEN = "8841536533:AAGkvtq2cT_BXSOsFYQ57kZNSM9o8rZHwGA"
+import os
+from datetime import datetime, timedelta, timezone
+
+from tochka import TochkaClient, TochkaError, money
+
+TOKEN = os.environ["BOT_TOKEN"]
 
 SITE_URL = "https://sushi-asaki24.ru"
+
+# --- Точка Банк ---
+# TOCHKA_TOKEN — JWT-токен из интернет-банка Точки (только чтение)
+# ADMIN_IDS — Telegram ID владельцев через запятую (узнать свой: /myid)
+TOCHKA_TOKEN = os.environ.get("TOCHKA_TOKEN", "")
+ADMIN_IDS = {int(x) for x in os.environ.get("ADMIN_IDS", "").replace(" ", "").split(",") if x}
+TZ = timezone(timedelta(hours=7), "Красноярск")  # без перехода на летнее время; не нужна база tzdata (её нет в Windows)
+
+tochka = TochkaClient(TOCHKA_TOKEN) if TOCHKA_TOKEN else None
 
 menu_keyboard = ReplyKeyboardMarkup(
     [
@@ -79,9 +93,74 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             f"{text}\n\nНажмите «🍣 Открыть меню» для заказа."
         )
 
+def is_admin(update: Update) -> bool:
+    return update.effective_user is not None and update.effective_user.id in ADMIN_IDS
+
+async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(f"Ваш Telegram ID: {update.effective_user.id}")
+
+async def bank_guard(update: Update) -> bool:
+    if not is_admin(update):
+        return False  # для посторонних команда молча не работает
+    if tochka is None:
+        await update.message.reply_text("Точка не подключена: не задан TOCHKA_TOKEN.")
+        return False
+    return True
+
+async def balance(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await bank_guard(update):
+        return
+    try:
+        accounts = await tochka.accounts()
+        if not accounts:
+            await update.message.reply_text("Счета не найдены.")
+            return
+        lines = ["🏦 Баланс в Точке\n"]
+        for acc in accounts:
+            acc_id = acc.get("accountId", "")
+            b = await tochka.balance(acc_id)
+            amount = money(b.get("Amount", {}).get("amount")) if b else "нет данных"
+            lines.append(f"Счёт …{acc_id.split('/')[0][-4:]}: {amount}")
+        await update.message.reply_text("\n".join(lines))
+    except TochkaError as e:
+        await update.message.reply_text(f"⚠️ Точка: {e}")
+
+async def today(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await bank_guard(update):
+        return
+    await update.message.reply_text("⏳ Запрашиваю выписку за сегодня…")
+    day = datetime.now(TZ).date()
+    try:
+        accounts = await tochka.accounts()
+        incoming, total = [], 0.0
+        for acc in accounts:
+            for t in await tochka.statement(acc.get("accountId", ""), day, day):
+                if t.get("creditDebitIndicator") != "Credit":
+                    continue
+                amount = t.get("Amount", {}).get("amount", 0)
+                try:
+                    total += float(amount)
+                except (TypeError, ValueError):
+                    pass
+                who = (t.get("DebtorParty") or {}).get("name") or ""
+                what = (t.get("description") or "")[:60]
+                incoming.append(f"• {money(amount)} — {who} {what}".strip())
+        if not incoming:
+            await update.message.reply_text(f"За {day:%d.%m.%Y} поступлений нет.")
+            return
+        text = f"💰 Поступления за {day:%d.%m.%Y}: {money(total)}\n\n" + "\n".join(incoming[:30])
+        if len(incoming) > 30:
+            text += f"\n…и ещё {len(incoming) - 30}"
+        await update.message.reply_text(text)
+    except TochkaError as e:
+        await update.message.reply_text(f"⚠️ Точка: {e}")
+
 app = ApplicationBuilder().token(TOKEN).build()
 
 app.add_handler(CommandHandler("start", start))
+app.add_handler(CommandHandler("myid", myid))
+app.add_handler(CommandHandler("balance", balance))
+app.add_handler(CommandHandler("today", today))
 app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
 print("Бот запущен...")
