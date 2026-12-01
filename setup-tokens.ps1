@@ -4,8 +4,26 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
 Write-Host "== Установка зависимостей ==" -ForegroundColor Cyan
-python -m pip install -r requirements.txt
-if ($LASTEXITCODE -ne 0) { Write-Host "Не удалось установить зависимости. Установлен ли Python?" -ForegroundColor Red; Read-Host "Enter — выход"; exit 1 }
+function Find-Python {
+    foreach ($c in @(@("py","-3"), @("python"))) {
+        $exe = $c[0]; $args_ = @($c | Select-Object -Skip 1)
+        $cmd = Get-Command $exe -ErrorAction SilentlyContinue
+        if ($cmd) {
+            if ($cmd.Source -like "*WindowsApps*") { continue }   # заглушка Microsoft Store
+            & $exe @args_ -c "import sys" 2>$null
+            if ($LASTEXITCODE -eq 0) { return ,$c }
+        }
+    }
+    return $null
+}
+$Py = Find-Python
+if (-not $Py) {
+    Write-Host "Python не найден. Установите его с python.org/downloads (галочка 'Add python.exe to PATH') и запустите снова." -ForegroundColor Red
+    Read-Host "Enter — выход"; exit 1
+}
+$PyExe = $Py[0]; $PyArgs = @($Py | Select-Object -Skip 1)
+& $PyExe @PyArgs -m pip install -r requirements.txt
+if ($LASTEXITCODE -ne 0) { Write-Host "Не удалось установить зависимости (ошибка pip выше)." -ForegroundColor Red; Read-Host "Enter — выход"; exit 1 }
 
 function Read-Secret($prompt) {
     $s = Read-Host -AsSecureString $prompt
