@@ -2,8 +2,7 @@ from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, WebAppInfo
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
 
 import os
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
 
 from tochka import TochkaClient, TochkaError, money
 
@@ -16,7 +15,7 @@ SITE_URL = "https://sushi-asaki24.ru"
 # ADMIN_IDS — Telegram ID владельцев через запятую (узнать свой: /myid)
 TOCHKA_TOKEN = os.environ.get("TOCHKA_TOKEN", "")
 ADMIN_IDS = {int(x) for x in os.environ.get("ADMIN_IDS", "").replace(" ", "").split(",") if x}
-TZ = ZoneInfo("Asia/Krasnoyarsk")
+TZ = timezone(timedelta(hours=7), "Красноярск")  # без перехода на летнее время; не нужна база tzdata (её нет в Windows)
 
 tochka = TochkaClient(TOCHKA_TOKEN) if TOCHKA_TOKEN else None
 
