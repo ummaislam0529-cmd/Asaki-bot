@@ -8,6 +8,7 @@
 
 import asyncio
 import os
+import ssl
 from datetime import date
 from urllib.parse import quote
 
@@ -15,6 +16,22 @@ import httpx
 
 BASE_URL = os.environ.get("TOCHKA_BASE_URL", "https://enter.tochka.com/uapi")
 API = "/open-banking/v1.0"
+
+
+def _ssl_context() -> ssl.SSLContext:
+    """Стандартные корневые сертификаты + российский корневой сертификат Минцифры.
+
+    Сертификат enter.tochka.com выдан «Russian Trusted Root CA», которого нет в
+    стандартных хранилищах. Скачайте его с https://www.gosuslugi.ru/crt
+    (файл russian_trusted_root_ca.cer) и укажите путь в TOCHKA_CA_FILE.
+    """
+    import certifi
+
+    ctx = ssl.create_default_context(cafile=certifi.where())
+    extra = os.environ.get("TOCHKA_CA_FILE")
+    if extra:
+        ctx.load_verify_locations(cafile=extra)
+    return ctx
 
 
 class TochkaError(Exception):
@@ -27,11 +44,19 @@ class TochkaClient:
             base_url=BASE_URL,
             headers={"Authorization": f"Bearer {token}"},
             timeout=20,
+            verify=_ssl_context(),
         )
 
     async def _request(self, method: str, path: str, **kwargs) -> dict:
         try:
             resp = await self._client.request(method, API + path, **kwargs)
+        except httpx.ConnectError as e:
+            if "CERTIFICATE_VERIFY_FAILED" in str(e):
+                raise TochkaError(
+                    "не доверен сертификат банка — укажите TOCHKA_CA_FILE "
+                    "(российский корневой сертификат с gosuslugi.ru/crt)"
+                ) from e
+            raise TochkaError(f"нет связи с банком: {e.__class__.__name__}") from e
         except httpx.HTTPError as e:
             raise TochkaError(f"нет связи с банком: {e.__class__.__name__}") from e
         if resp.status_code == 401:
