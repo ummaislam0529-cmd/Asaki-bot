@@ -30,7 +30,12 @@ def _ssl_context() -> ssl.SSLContext:
     ctx = ssl.create_default_context(cafile=certifi.where())
     extra = os.environ.get("TOCHKA_CA_FILE")
     if extra:
-        ctx.load_verify_locations(cafile=extra)
+        with open(extra, "rb") as f:
+            raw = f.read()
+        if b"BEGIN CERTIFICATE" in raw:
+            ctx.load_verify_locations(cadata=raw.decode("ascii", "ignore"))
+        else:  # бинарный DER — так часто скачивается .cer с Госуслуг
+            ctx.load_verify_locations(cadata=raw)
     return ctx
 
 
