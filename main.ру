@@ -1,12 +1,34 @@
-from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, WebAppInfo
+import os
+
+from telegram import (
+    Update,
+    ReplyKeyboardMarkup,
+    KeyboardButton,
+    WebAppInfo,
+    InlineKeyboardMarkup,
+    InlineKeyboardButton,
+)
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
 
-TOKEN = "8841536533:AAGkvtq2cT_BXSOsFYQ57kZNSM9o8rZHwGA"
+# Токен берётся из переменной окружения BOT_TOKEN (не храните его в коде!)
+TOKEN = os.environ.get("BOT_TOKEN")
+if not TOKEN:
+    raise SystemExit("Не задан BOT_TOKEN. Укажите токен бота в переменной окружения BOT_TOKEN.")
 
 SITE_URL = "https://sushi-asaki24.ru"
 
+ORDER_BUTTON = "🛒 Заказать"
+CATEGORY_BUTTONS = {
+    "🍱 Сеты", "🍣 Роллы", "🔥 Горячие роллы", "🧀 Запеченные роллы",
+    "🥪 Сэндвичи", "🍙 Онигири", "🍤 Закуски", "🍜 Wok",
+    "🍣 Суши", "🍥 Гунканы", "🥗 Салаты", "🥤 Напитки",
+    "🍰 Десерты", "🥫 Соусы",
+}
+
 menu_keyboard = ReplyKeyboardMarkup(
     [
+        # Главная кнопка заказа — первой, чтобы её не приходилось искать
+        [KeyboardButton(ORDER_BUTTON, web_app=WebAppInfo(url=SITE_URL))],
         ["🍱 Сеты", "🍣 Роллы"],
         ["🔥 Горячие роллы", "🧀 Запеченные роллы"],
         ["🥪 Сэндвичи", "🍙 Онигири"],
@@ -17,22 +39,54 @@ menu_keyboard = ReplyKeyboardMarkup(
         ["🔥 Акции", "⭐ Оставить отзыв"],
         ["📞 Контакты", "📲 WhatsApp"],
         ["💬 MAX"],
-        [KeyboardButton("🍣 Открыть меню", web_app=WebAppInfo(url=SITE_URL))]
     ],
     resize_keyboard=True
 )
 
+
+def order_buttons():
+    """Кнопки под сообщением: открыть меню в Telegram + запасная обычная ссылка."""
+    return InlineKeyboardMarkup(
+        [
+            [InlineKeyboardButton("🛒 Открыть меню и заказать", web_app=WebAppInfo(url=SITE_URL))],
+            [InlineKeyboardButton("🌐 Не открывается? Открыть в браузере", url=SITE_URL)],
+            [InlineKeyboardButton("📲 Заказать через WhatsApp", url="https://wa.me/79994462155")],
+        ]
+    )
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "🍣 Добро пожаловать в АСАКИ!\n\nВыберите раздел:",
+        "🍣 Добро пожаловать в АСАКИ!\n\n"
+        "Чтобы сделать заказ, нажмите «🛒 Заказать» — откроется меню.\n"
+        "Также можно позвонить: 209-27-07",
         reply_markup=menu_keyboard
     )
+    await update.message.reply_text(
+        "👇 Или нажмите кнопку ниже:",
+        reply_markup=order_buttons()
+    )
+
+
+async def order(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "🛒 Выберите, как удобнее сделать заказ:",
+        reply_markup=order_buttons()
+    )
+
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     text = update.message.text
 
-    if text == "🔥 Акции":
+    if text in CATEGORY_BUTTONS or text == ORDER_BUTTON:
+
+        await update.message.reply_text(
+            f"{text}\n\nВсе позиции, цены и корзина — в нашем меню 👇",
+            reply_markup=order_buttons()
+        )
+
+    elif text == "🔥 Акции":
 
         await update.message.reply_text(
             "🔥 АКЦИИ АСАКИ\n\n"
@@ -40,7 +94,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "🎂 На День Рождения:\n"
             "Ролл Калифорния лайт с крабом в подарок\n\n"
             "⭐ Отзыв в Яндекс:\n"
-            "Онигири в подарок"
+            "Онигири в подарок",
+            reply_markup=order_buttons()
         )
 
     elif text == "⭐ Оставить отзыв":
@@ -76,15 +131,17 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
 
         await update.message.reply_text(
-            f"{text}\n\nНажмите «🍣 Открыть меню» для заказа."
+            "Чтобы сделать заказ, нажмите кнопку ниже 👇",
+            reply_markup=order_buttons()
         )
+
 
 app = ApplicationBuilder().token(TOKEN).build()
 
 app.add_handler(CommandHandler("start", start))
+app.add_handler(CommandHandler(["order", "menu"], order))
 app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 
 print("Бот запущен...")
 
 app.run_polling()
-# update
