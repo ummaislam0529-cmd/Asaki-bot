@@ -1,7 +1,16 @@
+import os
+from urllib.parse import quote
+
 from telegram import Update, ReplyKeyboardMarkup, KeyboardButton, WebAppInfo
 from telegram.ext import ApplicationBuilder, CommandHandler, MessageHandler, ContextTypes, filters
 
-TOKEN = "8841536533:AAGkvtq2cT_BXSOsFYQ57kZNSM9o8rZHwGA"
+TOKEN = os.environ["BOT_TOKEN"]
+
+# Ссылка на карточку в Яндекс Картах. Пока её нет, открывается поиск АСАКИ на картах.
+REVIEW_URL = os.environ.get(
+    "REVIEW_URL",
+    "https://yandex.ru/maps/62/krasnoyarsk/?text=" + quote("Суши АСАКИ Космонавтов 17Г"),
+)
 
 SITE_URL = "https://sushi-asaki24.ru"
 
@@ -36,18 +45,20 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         await update.message.reply_text(
             "🔥 АКЦИИ АСАКИ\n\n"
-            "🎁 Самовывоз — скидка 10%\n\n"
-            "🎂 На День Рождения:\n"
-            "Ролл Калифорния лайт с крабом в подарок\n\n"
-            "⭐ Отзыв в Яндекс:\n"
-            "Онигири в подарок"
+            "🎁 Самовывоз — скидка 10%\n"
+            "(бонусы за самовывоз не начисляются)\n\n"
+            "💰 Бонусы копятся за каждый заказ с доставкой\n\n"
+            "🎂 День рождения:\n"
+            "За 3 дня до и 3 дня после — ролл «Калифорния лайт» в подарок "
+            "при заказе от 1200 ₽.\n"
+            "Дата рождения должна быть указана в личном кабинете."
         )
 
     elif text == "⭐ Оставить отзыв":
 
         await update.message.reply_text(
-            "⭐ Оставить отзыв:\n\n"
-            "https://2gis.ru/"
+            "⭐ Будем рады вашему отзыву:\n\n"
+            f"{REVIEW_URL}"
         )
 
     elif text == "📞 Контакты":
@@ -56,7 +67,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "📍 Красноярск\n"
             "ул. Космонавтов 17г\n\n"
             "📞 Телефон:\n"
-            "209-27-07"
+            "+7 391 209-27-07\n\n"
+            "🕐 Круглосуточно"
         )
 
     elif text == "📲 WhatsApp":
@@ -87,4 +99,3 @@ app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
 print("Бот запущен...")
 
 app.run_polling()
-# update
